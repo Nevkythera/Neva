@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 应用广场下载的 APK 缓存在 cacheDir/apks 下 -->
+    <cache-path
+        name="apks"
+        path="apks/" />
+</paths>

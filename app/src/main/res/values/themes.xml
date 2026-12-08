@@ -1,0 +1,17 @@
+<resources>
+    <style name="Theme.Neva" parent="android:Theme.Material.NoActionBar">
+        <!-- 窗口底色设为纯黑，与 Wear 深色主题内容区一致；
+             避免圆屏边缘、系统栏背后与转场间隙露出默认的深灰色。 -->
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:colorBackground">@android:color/black</item>
+
+        <!-- 系统栏实底：
+             主 Activity 由 enableEdgeToEdge() 在代码里把系统栏覆盖为透明（沉浸），
+             不受此处影响；但 Wear AlertDialog 底层是独立的 Compose Dialog window，
+             不会经过 enableEdgeToEdge()，它继承这里的系统栏颜色。
+             声明不透明黑色后，dialog 弹出时顶部状态栏区 / 底部导航栏区有实底覆盖，
+             不再呈透明。 -->
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+</resources>

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 应用广场：安装下载的 APK（PackageInstaller 方案） -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 相册选择器（开发测试）：Android 13+ 读图片用 READ_MEDIA_IMAGES，以下用 READ_EXTERNAL_STORAGE -->
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_IMAGES"
+        android:minSdkVersion="33" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!--
+      同时兼容普通 Android 设备与 Wear OS：
+      声明支持 watch 硬件类型但设为 required=false，普通设备仍可安装。
+    -->
+    <uses-feature
+        android:name="android.hardware.type.watch"
+        android:required="false" />
+
+    <application
+        android:name=".NevaApplication"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Neva">
+
+        <!-- 独立运行标记：Wear OS 上不依赖配对手机，普通设备忽略 -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <!-- 备用安装路径：把 cacheDir 下的 apk 经 FileProvider 交给系统安装器 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- PackageInstaller commit 结果回调 -->
+        <receiver
+            android:name=".util.ApkInstaller$InstallResultReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.nevkythera.neva.ACTION_INSTALL_COMMIT" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          崩溃展示页：运行在独立进程 :crash，纯 Android View（不依赖 Compose / 主题 / 自定义组件）。
+          主进程崩溃时由 CrashHandler 直接拉起本页；本进程被杀不影响它，从而真正「兜住」崩溃。
+          用系统自带主题避免继承 Neva 主题（防止主题/资源成为新的崩溃源）。
+        -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:label="@string/app_name" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Neva">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

@@ -1,0 +1,23 @@
+# ===== 签名密钥（私有，绝不入库）=====
+keystore/
+*.jks
+*.keystore
+
+# ===== 本地环境配置（SDK 路径 + 签名密码）=====
+local.properties
+
+# ===== 构建产物与缓存 =====
+build/
+app/build/
+.gradle/
+.gradle-home/
+.kotlin/
+*.apk
+*.aab
+
+# ===== IDE =====
+.idea/
+*.iml
+
+# ===== OS =====
+.DS_Store
