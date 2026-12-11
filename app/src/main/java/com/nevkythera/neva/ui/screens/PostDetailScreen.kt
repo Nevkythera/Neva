@@ -16,9 +16,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.basicMarquee
@@ -30,7 +27,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +73,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -98,7 +97,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.CardDefaults
@@ -122,6 +120,7 @@ import com.nevkythera.neva.ui.components.InputCard
 import com.nevkythera.neva.ui.components.MorphingRingIndicator
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 private const val COMMENT_PAGE_SIZE = 5
 private const val PREFETCH_REMAINING = COMMENT_PAGE_SIZE + 3
@@ -161,6 +160,7 @@ fun PostDetailScreen(
     listState: ScalingLazyListState,
     sessionStore: SessionStore,
     onPostClick: (Long) -> Unit,
+    onUserClick: (Long) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -189,24 +189,6 @@ fun PostDetailScreen(
     var rewardResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var pendingDeleteComment by remember { mutableStateOf<Comment?>(null) }
     var deletingComment by remember { mutableStateOf(false) }
-    val deleteDismissInteraction = remember { MutableInteractionSource() }
-    val deleteConfirmInteraction = remember { MutableInteractionSource() }
-    val deleteDismissPressed by deleteDismissInteraction.collectIsPressedAsState()
-    val deleteConfirmPressed by deleteConfirmInteraction.collectIsPressedAsState()
-    val deleteButtonSpring = spring<androidx.compose.ui.unit.Dp>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-    )
-    val deleteDismissCorner by animateDpAsState(
-        targetValue = if (deleteDismissPressed) 8.dp else 28.dp,
-        animationSpec = deleteButtonSpring,
-        label = "deleteDismissCorner",
-    )
-    val deleteConfirmCorner by animateDpAsState(
-        targetValue = if (deleteConfirmPressed) 8.dp else 28.dp,
-        animationSpec = deleteButtonSpring,
-        label = "deleteConfirmCorner",
-    )
     val hasMore = currentPage < totalPages
 
     val spinnerAlpha = remember { Animatable(1f) }
@@ -485,14 +467,14 @@ fun PostDetailScreen(
                     item { ListHeader { Text("帖子详情") } }
 
                     when {
-                        loading -> { /* 首屏加载：由全屏黑底圆环覆盖层呈现 */ }
+                        loading -> { /* First load is covered by the full-screen ring overlay */ }
 
                         error != null && detail == null -> {
                             item {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.size(4.dp))
-                                    Button(onClick = { loadDetailAndFirstPage() }) { Text("重试") }
+                                    PressableButton(onClick = { loadDetailAndFirstPage() }) { Text("重试") }
                                 }
                             }
                         }
@@ -513,11 +495,12 @@ fun PostDetailScreen(
                                     onRewardClick = { showReward = true },
                                     onImageClick = { url -> previewImage = url },
                                     onLinkClick = { url -> onLinkClicked(url) },
+                                    onAuthorClick = { onUserClick(d.userid) },
                                 )
                             }
 
                             item {
-                                Button(
+                                PressableButton(
                                     onClick = { replyingTo = null; showWriteComment = true },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -559,6 +542,7 @@ fun PostDetailScreen(
                                             },
                                             onClick = { fullText = (c.nickname.ifEmpty { c.username }) to c.content },
                                             onImageClick = { url -> previewImage = url },
+                                            onLinkClick = { url -> onLinkClicked(url) },
                                             onReply = { replyingTo = c; commentDraft = ""; showWriteComment = true },
                                             onDelete = { pendingDeleteComment = c },
                                         )
@@ -570,7 +554,7 @@ fun PostDetailScreen(
                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                             Spacer(Modifier.size(4.dp))
-                                            Button(onClick = { loadMore(currentPage + 1) }) { Text("重试") }
+                                            PressableButton(onClick = { loadMore(currentPage + 1) }) { Text("重试") }
                                         }
                                     }
                                 } else if (!hasMore) {
@@ -625,17 +609,13 @@ fun PostDetailScreen(
             },
             content = {
                 val full = fullText?.second.orEmpty()
-                if (full.length > 80) {
-                    items(items = full.chunked(80)) { chunk ->
-                        DialogScaledDensity {
-                            Text(text = chunk, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                } else {
-                    item {
-                        DialogScaledDensity {
-                            Text(text = full, style = MaterialTheme.typography.bodySmall)
-                        }
+                items(items = chunkTextPreservingUrls(full, 80)) { chunk ->
+                    DialogScaledDensity {
+                        LinkifiedText(
+                            text = chunk,
+                            style = MaterialTheme.typography.bodySmall,
+                            onLinkClick = { url -> onLinkClicked(url) },
+                        )
                     }
                 }
             },
@@ -872,11 +852,9 @@ fun PostDetailScreen(
             onDismissRequest = { if (!deletingComment) pendingDeleteComment = null },
             dismissButton = {
                 DialogScaledDensity {
-                    Button(
+                    PressableButton(
                         onClick = { if (!deletingComment) pendingDeleteComment = null },
                         enabled = !deletingComment,
-                        interactionSource = deleteDismissInteraction,
-                        shape = RoundedCornerShape(deleteDismissCorner),
                     ) {
                         Icon(Icons.Rounded.Close, contentDescription = "取消删除")
                     }
@@ -884,11 +862,9 @@ fun PostDetailScreen(
             },
             confirmButton = {
                 DialogScaledDensity {
-                    Button(
+                    PressableButton(
                         onClick = { confirmDeleteComment() },
                         enabled = !deletingComment,
-                        interactionSource = deleteConfirmInteraction,
-                        shape = RoundedCornerShape(deleteConfirmCorner),
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = "确认删除")
                     }
@@ -960,18 +936,28 @@ private fun RewardAmountChips(
     }
 }
 
+private sealed interface DetailImageState {
+    data object Loading : DetailImageState
+    data class Ready(val bitmap: ImageBitmap) : DetailImageState
+    data object Failed : DetailImageState
+}
+
 @Composable
-private fun rememberImageBitmap(url: String?): ImageBitmap? =
-    produceState<ImageBitmap?>(initialValue = null, url) {
-        if (url.isNullOrBlank()) return@produceState
+private fun rememberDetailImageState(url: String?): DetailImageState =
+    produceState<DetailImageState>(initialValue = DetailImageState.Loading, url) {
+        if (url.isNullOrBlank()) {
+            value = DetailImageState.Failed
+            return@produceState
+        }
         val bytes = XiaoQuApi.downloadImage(url).getOrNull()
-        value = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        value = if (bitmap != null) DetailImageState.Ready(bitmap) else DetailImageState.Failed
     }.value
 
 @Composable
 private fun AvatarImage(url: String?, size: androidx.compose.ui.unit.Dp) {
-    val bmp = rememberImageBitmap(url)
-    val isLoading = !url.isNullOrBlank() && bmp == null
+    val state = rememberDetailImageState(url)
+    val bmp = (state as? DetailImageState.Ready)?.bitmap
     val imageAlpha = remember { Animatable(0f) }
     LaunchedEffect(bmp) {
         if (bmp != null) imageAlpha.animateTo(1f, animationSpec = tween(200))
@@ -981,7 +967,7 @@ private fun AvatarImage(url: String?, size: androidx.compose.ui.unit.Dp) {
         .size(size)
         .clip(CircleShape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
-    val shimmerModifier = if (isLoading) baseModifier.nevaShimmer(shape = CircleShape) else baseModifier
+    val shimmerModifier = if (state is DetailImageState.Loading) baseModifier.nevaShimmer(shape = CircleShape) else baseModifier
     Box(
         modifier = shimmerModifier,
         contentAlignment = Alignment.Center,
@@ -993,18 +979,12 @@ private fun AvatarImage(url: String?, size: androidx.compose.ui.unit.Dp) {
                 modifier = Modifier.fillMaxSize().alpha(imageAlpha.value),
                 contentScale = ContentScale.Crop,
             )
-        } else {
-            if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(PlaceholderDefaults.color),
-                )
-            }
+        } else if (state is DetailImageState.Failed) {
             Icon(
                 Icons.Rounded.Person,
                 contentDescription = "头像",
                 modifier = Modifier.size(size * 0.6f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -1035,7 +1015,8 @@ private fun ShimmerThumbnail(
     url: String,
     onImageClick: (String) -> Unit,
 ) {
-    val bmp = rememberImageBitmap(url)
+    val state = rememberDetailImageState(url)
+    val bmp = (state as? DetailImageState.Ready)?.bitmap
     val shape = RoundedCornerShape(THUMB_CORNER)
     val imageAlpha = remember { Animatable(0f) }
     LaunchedEffect(bmp) {
@@ -1047,7 +1028,7 @@ private fun ShimmerThumbnail(
         .clip(shape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
         .clickable { onImageClick(url) }
-    val shimmerModifier = if (bmp == null) baseModifier.nevaShimmer(shape = shape) else baseModifier
+    val shimmerModifier = if (state is DetailImageState.Loading) baseModifier.nevaShimmer(shape = shape) else baseModifier
     Box(
         modifier = shimmerModifier,
         contentAlignment = Alignment.Center,
@@ -1060,6 +1041,7 @@ private fun ShimmerThumbnail(
                 contentScale = ContentScale.Crop,
             )
         } else {
+            // Static placeholder once loading ends (success with no bitmap or failure).
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1079,9 +1061,13 @@ private fun PostDetailCard(
     onRewardClick: () -> Unit,
     onImageClick: (String) -> Unit,
     onLinkClick: (String) -> Unit,
+    onAuthorClick: () -> Unit,
 ) {
-    Card(onClick = { /* 纯展示，无需点击 */ }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Card(onClick = { /* Display only, no click action */ }) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable(onClick = onAuthorClick),
+        ) {
             AvatarImage(detail.usertx, 32.dp)
             Spacer(Modifier.width(8.dp))
             Column {
@@ -1141,22 +1127,9 @@ private fun PostDetailCard(
             }
             Spacer(Modifier.size(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val likeInteraction = remember { MutableInteractionSource() }
-                val likePressed by likeInteraction.collectIsPressedAsState()
-                val likeSpring = spring<androidx.compose.ui.unit.Dp>(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow,
-                )
-                val likeCorner by animateDpAsState(
-                    targetValue = if (likePressed) 8.dp else 28.dp,
-                    animationSpec = likeSpring,
-                    label = "likeCorner",
-                )
-                Button(
+                PressableButton(
                     onClick = onLikeClick,
                     modifier = Modifier.height(32.dp),
-                    interactionSource = likeInteraction,
-                    shape = RoundedCornerShape(likeCorner),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isLiked) MaterialTheme.colorScheme.primary
                                          else MaterialTheme.colorScheme.surfaceContainer,
@@ -1251,6 +1224,7 @@ private fun CommentItem(
     onRevealDone: () -> Unit,
     onClick: () -> Unit,
     onImageClick: (String) -> Unit,
+    onLinkClick: (String) -> Unit,
     onReply: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -1278,9 +1252,11 @@ private fun CommentItem(
                 )
             }
             Spacer(Modifier.size(4.dp))
-            Text(
+            LinkifiedText(
                 text = comment.content,
                 style = MaterialTheme.typography.bodySmall,
+                onLinkClick = onLinkClick,
+                consumeLinkTap = true,
             )
 
             if (!comment.parentnickname.isNullOrEmpty()) {
@@ -1388,23 +1364,63 @@ fun LinkifiedText(
     text: String,
     style: androidx.compose.ui.text.TextStyle,
     onLinkClick: (String) -> Unit,
+    consumeLinkTap: Boolean = false,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     val annotated = remember(text, linkColor) { buildLinkifiedText(text, linkColor) }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        text = annotated,
-        style = style,
-        onTextLayout = { layoutResult = it },
-        modifier = Modifier.pointerInput(annotated, onLinkClick) {
+    val gestureModifier = if (consumeLinkTap) {
+        // Inside a clickable parent (e.g. comment card): consume the tap when it lands on a link
+        // so the parent's onClick does not fire.
+        Modifier.pointerInput(annotated, onLinkClick) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val result = layoutResult ?: return@awaitEachGesture
+                val offset = result.getOffsetForPosition(down.position)
+                val url = annotated.getStringAnnotations(URL_ANNOTATION_TAG, offset, offset)
+                    .firstOrNull()?.item
+                if (url != null) {
+                    down.consume()
+                    if (waitForUpOrCancellation() != null) onLinkClick(url)
+                }
+            }
+        }
+    } else {
+        Modifier.pointerInput(annotated, onLinkClick) {
             detectTapGestures { pos ->
                 val result = layoutResult ?: return@detectTapGestures
                 val offset = result.getOffsetForPosition(pos)
                 annotated.getStringAnnotations(URL_ANNOTATION_TAG, offset, offset)
                     .firstOrNull()?.item?.let(onLinkClick)
             }
-        },
+        }
+    }
+    Text(
+        text = annotated,
+        style = style,
+        onTextLayout = { layoutResult = it },
+        modifier = gestureModifier,
     )
+}
+
+// Split text into display chunks without cutting through a URL, so link detection stays intact.
+private fun chunkTextPreservingUrls(text: String, maxLen: Int): List<String> {
+    if (text.length <= maxLen) return listOf(text)
+    val urlRanges = URL_REGEX.findAll(text).map { it.range }.toList()
+    val chunks = mutableListOf<String>()
+    var start = 0
+    while (start < text.length) {
+        var end = (start + maxLen).coerceAtMost(text.length)
+        if (end < text.length) {
+            // If the boundary falls inside a URL, extend it past the URL end.
+            urlRanges.firstOrNull { it.first < end && it.last >= end }?.let {
+                end = (it.last + 1).coerceAtMost(text.length)
+            }
+        }
+        chunks.add(text.substring(start, end))
+        start = end
+    }
+    return chunks
 }
 
 private fun buildLinkifiedText(text: String, linkColor: Color): AnnotatedString =

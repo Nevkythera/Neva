@@ -104,7 +104,7 @@ fun DisplaySettingsScreen(
                 }
 
                 item {
-                    Card(onClick = { /* 滑块自行处理交互 */ }) {
+                    Card(onClick = { /* Slider handles its own interaction */ }) {
                         var sliderValue by remember(displayScale) {
                             mutableFloatStateOf(displayScale)
                         }

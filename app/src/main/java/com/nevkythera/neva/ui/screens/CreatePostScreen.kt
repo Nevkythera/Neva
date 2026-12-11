@@ -49,7 +49,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -70,6 +69,7 @@ import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 import com.nevkythera.neva.ui.components.readAlbumImageBytes
 import com.nevkythera.neva.ui.components.rememberAlbumBitmap
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 @Composable
 fun CreatePostScreen(
@@ -171,14 +171,14 @@ fun CreatePostScreen(
                                     Spacer(Modifier.height(6.dp))
                                     Text("帖子发布成功", textAlign = TextAlign.Center)
                                     Spacer(Modifier.height(8.dp))
-                                    Button(onClick = onBack) { Text("完成") }
+                                    PressableButton(onClick = onBack) { Text("完成") }
                                 }
                             }
                         }
 
                         !loggedIn -> {
                             item { Text("请先登录后再发布帖子", textAlign = TextAlign.Center) }
-                            item { Button(onClick = onLoginClick) { Text("去登录") } }
+                            item { PressableButton(onClick = onLoginClick) { Text("去登录") } }
                         }
 
                         else -> {
@@ -198,7 +198,7 @@ fun CreatePostScreen(
                                 )
                             }
                             item {
-                                Button(onClick = { sectionIndex = (sectionIndex + 1) % POST_SECTIONS.size }) {
+                                PressableButton(onClick = { sectionIndex = (sectionIndex + 1) % POST_SECTIONS.size }) {
                                     Text("板块：${POST_SECTIONS[sectionIndex].name} · 点击切换")
                                 }
                             }
@@ -223,7 +223,7 @@ fun CreatePostScreen(
                                 }
                             }
                             item {
-                                Button(
+                                PressableButton(
                                     onClick = { doPublish() },
                                     enabled = !publishing,
                                 ) {

@@ -25,6 +25,7 @@ object ApiConfig {
 
     const val BILI_BASE_URL = "https://api.bilibili.com/"
     const val GITEE_RELEASE_URL = "https://gitee.com/api/v5/repos/Voltula/bbq/releases/latest"
+    const val LANZOU_RESOLVE_URL = "https://api.pearapi.ai/api/lanzou/api.php"
 
     val json = Json {
         ignoreUnknownKeys = true

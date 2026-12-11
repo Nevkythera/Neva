@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,6 +90,7 @@ import com.nevkythera.neva.ui.screens.CommunityScreen
 import com.nevkythera.neva.ui.screens.CreatePostScreen
 import com.nevkythera.neva.ui.screens.DeveloperOptionsScreen
 import com.nevkythera.neva.ui.screens.DisplaySettingsScreen
+import com.nevkythera.neva.ui.screens.DownloadProgressScreen
 import com.nevkythera.neva.ui.screens.FeedSource
 import com.nevkythera.neva.ui.screens.HomeScreen
 import com.nevkythera.neva.ui.screens.LoginScreen
@@ -97,8 +99,10 @@ import com.nevkythera.neva.ui.screens.PostDetailScreen
 import com.nevkythera.neva.ui.screens.PostSearchScreen
 import com.nevkythera.neva.ui.screens.SettingsScreen
 import com.nevkythera.neva.ui.screens.SplashScreen
+import com.nevkythera.neva.ui.screens.UserDetailScreen
 import com.nevkythera.neva.ui.theme.NevaTheme
 import com.nevkythera.neva.util.CrashHandler
+import com.nevkythera.neva.util.DownloadBus
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -339,6 +343,7 @@ private fun NevaApp(
                 onCreatePostClick = { openPage(Route.CreatePost) },
                 onLoginClick = { openPage(Route.Login) },
                 onPostClick = { postId -> openPage(Route.PostDetail(postId)) },
+                onUserClick = { userId -> openPage(Route.UserDetail(userId)) },
                 onAppPlazaClick = { openPage(Route.AppPlaza) },
                 onAppSearchClick = { openPage(Route.AppSearch("")) },
                 onAppClick = { appsId, versionId -> openPage(Route.AppDetail(appsId, versionId)) },
@@ -350,6 +355,11 @@ private fun NevaApp(
                 onAlbumPickerClick = { openPage(Route.AlbumPicker) },
                 onBack = { animateExitThenPop() },
             )
+
+            DisposableEffect(Unit) {
+                DownloadBus.onNavigateToProgress = { openPage(Route.DownloadProgress) }
+                onDispose { DownloadBus.onNavigateToProgress = null }
+            }
 
             val navGraph = remember(navController) {
                 navController.createGraph(startDestination = NevaRoutes.HOME) {
@@ -373,6 +383,10 @@ private fun NevaApp(
                         arguments = listOf(navArgument(NevaRoutes.ARG_POST_ID) { type = NavType.LongType }),
                     ) { entry -> NevaRoutes.fromEntry(entry)?.let { renderHost.render(it) } }
                     composable(
+                        NevaRoutes.USER_DETAIL,
+                        arguments = listOf(navArgument(NevaRoutes.ARG_USER_ID) { type = NavType.LongType }),
+                    ) { entry -> NevaRoutes.fromEntry(entry)?.let { renderHost.render(it) } }
+                    composable(
                         NevaRoutes.SEARCH_RESULT,
                         arguments = listOf(navArgument(NevaRoutes.ARG_QUERY) { type = NavType.StringType }),
                     ) { entry -> NevaRoutes.fromEntry(entry)?.let { renderHost.render(it) } }
@@ -388,6 +402,7 @@ private fun NevaApp(
                             navArgument(NevaRoutes.ARG_VERSION_ID) { type = NavType.LongType },
                         ),
                     ) { entry -> NevaRoutes.fromEntry(entry)?.let { renderHost.render(it) } }
+                    composable(NevaRoutes.DOWNLOAD_PROGRESS) { renderHost.render(Route.DownloadProgress) }
                 }
             }
 
@@ -548,6 +563,7 @@ private fun RouteContent(
     onCreatePostClick: () -> Unit,
     onLoginClick: () -> Unit,
     onPostClick: (Long) -> Unit,
+    onUserClick: (Long) -> Unit,
     onAppPlazaClick: () -> Unit,
     onAppSearchClick: () -> Unit,
     onAppClick: (Long, Long) -> Unit,
@@ -620,6 +636,7 @@ private fun RouteContent(
                             onSearchClick = if (interactive) onSearchClick else noOp,
                             onPublishClick = if (interactive) onCreatePostClick else noOp,
                             onLoginClick = if (interactive) onLoginClick else noOp,
+                            onUserClick = if (interactive) onUserClick else noOpLong,
                         )
 
                         Route.PostSearch -> PostSearchScreen(
@@ -646,6 +663,14 @@ private fun RouteContent(
                             listState = listState,
                             sessionStore = sessionStore,
                             onPostClick = if (interactive) onPostClick else noOpLong,
+                            onUserClick = if (interactive) onUserClick else noOpLong,
+                        )
+
+                        is Route.UserDetail -> UserDetailScreen(
+                            userId = route.userId,
+                            listState = listState,
+                            sessionStore = sessionStore,
+                            onPostClick = if (interactive) onPostClick else noOpLong,
                         )
 
                         Route.AppPlaza -> AppPlazaScreen(
@@ -665,6 +690,11 @@ private fun RouteContent(
                             appsVersionId = route.appsVersionId,
                             listState = listState,
                             sessionStore = sessionStore,
+                        )
+
+                        is Route.DownloadProgress -> DownloadProgressScreen(
+                            listState = listState,
+                            onBack = if (interactive) onBack else noOp,
                         )
 
         Route.Settings -> SettingsScreen(
@@ -741,6 +771,7 @@ private class NavRenderHost(
     var onCreatePostClick: () -> Unit by mutableStateOf({})
     var onLoginClick: () -> Unit by mutableStateOf({})
     var onPostClick: (Long) -> Unit by mutableStateOf({})
+    var onUserClick: (Long) -> Unit by mutableStateOf({})
     var onAppPlazaClick: () -> Unit by mutableStateOf({})
     var onAppSearchClick: () -> Unit by mutableStateOf({})
     var onAppClick: (Long, Long) -> Unit by mutableStateOf({ _, _ -> })
@@ -781,6 +812,7 @@ private class NavRenderHost(
         onCreatePostClick: () -> Unit,
         onLoginClick: () -> Unit,
         onPostClick: (Long) -> Unit,
+        onUserClick: (Long) -> Unit,
         onAppPlazaClick: () -> Unit,
         onAppSearchClick: () -> Unit,
         onAppClick: (Long, Long) -> Unit,
@@ -820,6 +852,7 @@ private class NavRenderHost(
         this.onCreatePostClick = onCreatePostClick
         this.onLoginClick = onLoginClick
         this.onPostClick = onPostClick
+        this.onUserClick = onUserClick
         this.onAppPlazaClick = onAppPlazaClick
         this.onAppSearchClick = onAppSearchClick
         this.onAppClick = onAppClick
@@ -865,6 +898,7 @@ private class NavRenderHost(
             onCreatePostClick = onCreatePostClick,
             onLoginClick = onLoginClick,
             onPostClick = onPostClick,
+            onUserClick = onUserClick,
             onAppPlazaClick = onAppPlazaClick,
             onAppSearchClick = onAppSearchClick,
             onAppClick = onAppClick,

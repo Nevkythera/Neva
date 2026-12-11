@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -54,7 +56,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -68,6 +69,7 @@ import com.nevkythera.neva.api.XiaoQuApi
 import com.nevkythera.neva.data.SessionStore
 import com.nevkythera.neva.ui.components.DialogScaledDensity
 import com.nevkythera.neva.ui.components.ImageViewerDialog
+import com.nevkythera.neva.ui.components.MorphingRingIndicator
 import com.nevkythera.neva.ui.components.NetworkAvatar
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
@@ -75,12 +77,20 @@ import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
 import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 import com.nevkythera.neva.ui.components.SquareEdgeButton
 import com.nevkythera.neva.ui.components.nevaShimmer
-import com.nevkythera.neva.util.ApkInstaller
+import com.nevkythera.neva.util.DownloadBus
 import com.nevkythera.neva.util.DownloadLinkResolver
 import com.nevkythera.neva.util.InstallResultBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.nevkythera.neva.ui.components.PressableButton
+
+private data class ResolvedDownload(
+    val url: String,
+    val name: String,
+    val size: String?,
+    val originalUrl: String,
+)
 
 @Composable
 fun AppDetailScreen(
@@ -106,6 +116,8 @@ fun AppDetailScreen(
 
     var downloadProgress by remember { mutableIntStateOf(-1) }
     var installHint by remember { mutableStateOf<String?>(null) }
+    var resolvingLink by remember { mutableStateOf(false) }
+    var resolvedDownload by remember { mutableStateOf<ResolvedDownload?>(null) }
 
     var previewUrl by remember { mutableStateOf<String?>(null) }
 
@@ -180,8 +192,20 @@ fun AppDetailScreen(
         }
     }
 
+    fun installDirectApk(downloadUrl: String, app: AppDetail) {
+        DownloadBus.start(
+            context = context,
+            url = downloadUrl,
+            appName = app.appname,
+            appsId = appsId,
+            versionId = appsVersionId,
+            sizeText = app.app_size,
+        )
+        downloadProgress = -1
+    }
+
     fun downloadAndInstall(app: AppDetail) {
-        if (downloadProgress >= 0) return
+        if (downloadProgress >= 0 || resolvingLink) return
         val url = app.download
         if (DownloadLinkResolver.classify(url) == DownloadLinkResolver.Kind.Empty) {
             Toast.makeText(context, "该应用没有下载地址", Toast.LENGTH_SHORT).show()
@@ -203,33 +227,29 @@ fun AppDetailScreen(
                 }
             }
 
+            XiaoQuApi.ApiServiceImpl.addDownloadCount(appsId = appsId)
             val downloadUrl = url!!
             when (DownloadLinkResolver.classify(downloadUrl)) {
-                DownloadLinkResolver.Kind.WebPage -> DownloadLinkResolver.openInBrowser(context, downloadUrl)
-                DownloadLinkResolver.Kind.DirectApk -> {
-                    if (!ApkInstaller.canInstall(context)) {
-                        installHint = "需要授权「安装未知应用」权限，即将跳转设置页"
-                        ApkInstaller.requestInstallPermission(context)
-                        return@launch
+                DownloadLinkResolver.Kind.DirectApk -> installDirectApk(downloadUrl, app)
+                DownloadLinkResolver.Kind.Lanzou -> {
+                    resolvingLink = true
+                    val pwd = DownloadLinkResolver.lanzouPwd(app.app_introduce, app.app_explain, app.appname)
+                    val resp = XiaoQuApi.resolveLanzouLink(downloadUrl, pwd).getOrNull()
+                    resolvingLink = false
+                    val direct = resp?.directUrl()
+                    if (!direct.isNullOrBlank()) {
+                        resolvedDownload = ResolvedDownload(
+                            url = direct,
+                            name = resp.data?.filename?.takeUnless { it.isNullOrBlank() } ?: app.appname,
+                            size = resp.data?.filesize,
+                            originalUrl = downloadUrl,
+                        )
+                    } else {
+                        Toast.makeText(context, "解析失败，已切换为原链接", Toast.LENGTH_SHORT).show()
+                        DownloadLinkResolver.openInBrowser(context, downloadUrl)
                     }
-                    downloadProgress = 0
-                    val dest = ApkInstaller.apkCacheFile(context, appsId, appsVersionId)
-                    val result = XiaoQuApi.downloadApp(downloadUrl, dest) { pct -> downloadProgress = pct }
-                    result.fold(
-                        onSuccess = {
-                            downloadProgress = 101
-                            val ok = ApkInstaller.install(context, it, app.appname)
-                            if (!ok) {
-                                installHint = "安装准备失败，请重试"
-                                downloadProgress = -1
-                            }
-                        },
-                        onFailure = {
-                            downloadProgress = -1
-                            Toast.makeText(context, "下载失败：${it.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
-                        },
-                    )
                 }
+                DownloadLinkResolver.Kind.WebPage -> DownloadLinkResolver.openInBrowser(context, downloadUrl)
                 DownloadLinkResolver.Kind.Empty -> Unit
             }
         }
@@ -272,7 +292,7 @@ fun AppDetailScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(loadError ?: "", color = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.height(4.dp))
-                                    Button(onClick = { loadDetail() }) { Text("重试") }
+                                    PressableButton(onClick = { loadDetail() }) { Text("重试") }
                                 }
                             }
                         }
@@ -283,18 +303,19 @@ fun AppDetailScreen(
                             val app = detail!!
                             item { AppHeaderCard(app = app) }
                             item {
-                                val isWebPage = DownloadLinkResolver.classify(app.download) ==
-                                    DownloadLinkResolver.Kind.WebPage
+                                val linkKind = DownloadLinkResolver.classify(app.download)
                                 val buttonText = when {
+                                    resolvingLink -> "解析中…"
                                     downloadProgress in 0..100 -> "下载中 ${downloadProgress}%"
                                     downloadProgress == 101 -> "安装中…"
                                     app.is_pay == 1 && !app.is_user_pay -> "购买并下载 (${app.pay_money}币)"
-                                    isWebPage -> "浏览器打开"
+                                    linkKind == DownloadLinkResolver.Kind.WebPage -> "浏览器打开"
+                                    linkKind == DownloadLinkResolver.Kind.Lanzou -> "解析下载"
                                     else -> "下载安装"
                                 }
-                                Button(
+                                PressableButton(
                                     onClick = { downloadAndInstall(app) },
-                                    enabled = downloadProgress < 0,
+                                    enabled = downloadProgress < 0 && !resolvingLink,
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
@@ -315,7 +336,7 @@ fun AppDetailScreen(
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                 ),
-                                                onLinkClick = { /* 详情页链接沿用系统打开，简化处理 */ },
+                                                onLinkClick = { /* Detail links are opened by the system */ },
                                             )
                                         }
                                     }
@@ -336,7 +357,7 @@ fun AppDetailScreen(
                                 }
                             }
                             item {
-                                Button(onClick = { showWriteComment = true }) { Text("写评论") }
+                                PressableButton(onClick = { showWriteComment = true }) { Text("写评论") }
                             }
                             item {
                                 ListHeader { Text("评论 (${app.comment_count})") }
@@ -349,7 +370,7 @@ fun AppDetailScreen(
                                 }
                                 if (commentPage < commentTotalPages) {
                                     item {
-                                        Button(onClick = { loadComments(commentPage + 1) }) { Text("加载更多评论") }
+                                        PressableButton(onClick = { loadComments(commentPage + 1) }) { Text("加载更多评论") }
                                     }
                                 }
                             }
@@ -357,6 +378,76 @@ fun AppDetailScreen(
                     }
                 }
             }
+        }
+
+        resolvedDownload?.let { resolved ->
+            androidx.wear.compose.material3.AlertDialog(
+                visible = true,
+                properties = DialogProperties(decorFitsSystemWindows = false),
+                onDismissRequest = { resolvedDownload = null },
+                edgeButton = {
+                    DialogScaledDensity {
+                        SquareEdgeButton(onClick = {
+                            resolvedDownload = null
+                            detail?.let { installDirectApk(resolved.url, it) }
+                        }) { Text("下载") }
+                    }
+                },
+                title = {
+                    DialogScaledDensity {
+                        OpaqueDialogWindow()
+                        Text("下载已就绪")
+                    }
+                },
+                content = {
+                    item {
+                        DialogScaledDensity {
+                            Text(resolved.name, style = MaterialTheme.typography.bodySmall)
+                            if (!resolved.size.isNullOrBlank()) {
+                                Text("大小 ${resolved.size}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("直链有时效，请尽快下载", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    item {
+                        DialogScaledDensity {
+                            PressableButton(
+                                onClick = {
+                                    resolvedDownload = null
+                                    DownloadLinkResolver.openInBrowser(context, resolved.originalUrl)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("打开原链接") }
+                        }
+                    }
+                },
+            )
+        }
+
+        if (resolvingLink) {
+            androidx.wear.compose.material3.AlertDialog(
+                visible = true,
+                properties = DialogProperties(decorFitsSystemWindows = false),
+                onDismissRequest = { resolvingLink = false },
+                title = {
+                    DialogScaledDensity {
+                        OpaqueDialogWindow()
+                        Text("解析下载链接")
+                    }
+                },
+                content = {
+                    item {
+                        DialogScaledDensity {
+                            MorphingRingIndicator(
+                                color = MaterialTheme.colorScheme.primary,
+                                diameter = 40.dp,
+                            )
+                        }
+                    }
+                },
+            )
         }
 
         installHint?.let { hint ->
@@ -420,6 +511,21 @@ fun AppDetailScreen(
             imageUrl = previewUrl,
             onDismiss = { previewUrl = null },
         )
+
+        if (loading && detail == null && loadError == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .nevaShimmer(shape = RectangleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                MorphingRingIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    diameter = 48.dp,
+                )
+            }
+        }
     }
 }
 

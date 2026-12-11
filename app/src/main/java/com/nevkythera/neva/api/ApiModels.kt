@@ -22,6 +22,25 @@ data class BaseResponse(
 }
 
 @Serializable
+data class LanzouResolveData(
+    val downloadurl: String? = null,
+    val filename: String? = null,
+    val filesize: String? = null,
+    val desc: String? = null,
+)
+
+@Serializable
+data class LanzouResolveResponse(
+    val code: Int = 0,
+    val msg: String? = null,
+    val data: LanzouResolveData? = null,
+    val downloadurl: String? = null,
+) {
+    fun directUrl(): String? = data?.downloadurl?.takeUnless { it.isNullOrBlank() }
+        ?: downloadurl?.takeUnless { it.isNullOrBlank() }
+}
+
+@Serializable
 data class PostDetailResponse(
     val code: Int,
     val msg: String,
@@ -403,7 +422,10 @@ data class UserInformationData(
     val hierarchy: String,
     val last_activity_time: String?,
     val series_days: Int?,
-    val commentcount: String?
+    val commentcount: String?,
+    val signature: String = "",
+    val ip_address: String = "",
+    val vip: Boolean = false,
 )
 
 @Serializable

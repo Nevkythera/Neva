@@ -5,15 +5,11 @@
 package com.nevkythera.neva.ui.screens
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -53,18 +47,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import com.nevkythera.neva.ui.components.LocalSquareShape
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.PlaceholderDefaults
 import androidx.wear.compose.material3.ScreenScaffold
@@ -77,10 +70,17 @@ import com.nevkythera.neva.api.XiaoQuApi
 import com.nevkythera.neva.data.ProfileStore
 import com.nevkythera.neva.data.SessionStore
 import androidx.compose.ui.window.DialogProperties
+import com.nevkythera.neva.ui.components.AlbumPickerDialog
 import com.nevkythera.neva.ui.components.DialogScaledDensity
-import com.nevkythera.neva.ui.components.InputCard
+import com.nevkythera.neva.ui.components.ImageViewerDialog
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
+import com.nevkythera.neva.ui.components.UserStats
+import com.nevkythera.neva.ui.components.readAlbumImageBytes
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
+
+private val ROUND_TOP_PADDING = 36.dp
+private val ROUND_BOTTOM_PADDING = 52.dp
 
 @Composable
 fun AccountScreen(
@@ -94,47 +94,25 @@ fun AccountScreen(
     onLikedClick: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isSquare = LocalSquareShape.current
+
+    // scrollToInitialItem centers index 1 by default; bring the first item to center on entry.
+    LaunchedEffect(Unit) {
+        listState.scrollToItem(0)
+    }
+
+    val context = LocalContext.current
 
     var avatarUrl by remember { mutableStateOf<String?>(null) }
+    var localAvatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var nickname by remember { mutableStateOf("") }
     var userData by remember { mutableStateOf<UserData?>(null) }
-    var avatarUrlVisible by remember { mutableStateOf(false) }
-    var avatarUrlInput by remember { mutableStateOf("") }
+    var avatarMenuVisible by remember { mutableStateOf(false) }
+    var showAvatarPicker by remember { mutableStateOf(false) }
+    var avatarPreviewId by remember { mutableStateOf<Long?>(null) }
+    var viewAvatar by remember { mutableStateOf(false) }
     var resultVisible by remember { mutableStateOf(false) }
     var resultMessage by remember { mutableStateOf("") }
-
-    val signInInteraction = remember { MutableInteractionSource() }
-    val logoutInteraction = remember { MutableInteractionSource() }
-    val uploadInteraction = remember { MutableInteractionSource() }
-    val confirmInteraction = remember { MutableInteractionSource() }
-    val signInPressed by signInInteraction.collectIsPressedAsState()
-    val logoutPressed by logoutInteraction.collectIsPressedAsState()
-    val uploadPressed by uploadInteraction.collectIsPressedAsState()
-    val confirmPressed by confirmInteraction.collectIsPressedAsState()
-    val buttonSpring = spring<androidx.compose.ui.unit.Dp>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessLow,
-    )
-    val signInCorner by animateDpAsState(
-        targetValue = if (signInPressed) 8.dp else 28.dp,
-        animationSpec = buttonSpring,
-        label = "signInCorner",
-    )
-    val logoutCorner by animateDpAsState(
-        targetValue = if (logoutPressed) 8.dp else 28.dp,
-        animationSpec = buttonSpring,
-        label = "logoutCorner",
-    )
-    val uploadCorner by animateDpAsState(
-        targetValue = if (uploadPressed) 8.dp else 28.dp,
-        animationSpec = buttonSpring,
-        label = "uploadCorner",
-    )
-    val confirmCorner by animateDpAsState(
-        targetValue = if (confirmPressed) 8.dp else 28.dp,
-        animationSpec = buttonSpring,
-        label = "confirmCorner",
-    )
 
     var statsLoading by remember { mutableStateOf(true) }
     var statsOverlayMounted by remember { mutableStateOf(true) }
@@ -178,7 +156,7 @@ fun AccountScreen(
             when {
                 result.code == 200 -> showResult("签到成功")
                 result.code == 400 && result.msg.contains("今天已经签到") -> showResult("今天已经签到了")
-                result.code == 401 -> { /* 全局失效 dialog 已处理，不重复弹窗 */ }
+                result.code == 401 -> { /* Handled by the global session-expired dialog */ }
                 else -> showResult(result.msg.ifEmpty { "签到失败" })
             }
         }
@@ -209,16 +187,8 @@ fun AccountScreen(
         statsLoading = false
     }
 
-    fun changeAvatar(rawUrl: String) {
-        avatarUrlVisible = false
-        val url = rawUrl.trim()
-        if (url.isEmpty()) return
+    fun uploadAvatarBytes(bytes: ByteArray) {
         scope.launch {
-            val bytes = XiaoQuApi.downloadImage(url).getOrNull()
-            if (bytes == null) {
-                showResult("头像下载失败，请检查链接")
-                return@launch
-            }
             val token = sessionStore.token
             if (token == null) {
                 showResult("未登录")
@@ -228,11 +198,24 @@ fun AccountScreen(
                 appid = 1, token = token, file = bytes, filename = "avatar.png",
             ).getOrNull()
             if (result?.code == 1) {
-                avatarUrl = url
+                localAvatarBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                 showResult("头像上传成功")
             } else {
                 showResult("头像上传失败：${result?.msg ?: "未知错误"}")
             }
+        }
+    }
+
+    fun confirmAvatarSelection(ids: List<Long>) {
+        showAvatarPicker = false
+        val imageId = ids.firstOrNull() ?: return
+        scope.launch {
+            val bytes = readAlbumImageBytes(context, imageId)
+            if (bytes == null) {
+                showResult("读取图片失败，请重试")
+                return@launch
+            }
+            uploadAvatarBytes(bytes)
         }
     }
 
@@ -248,63 +231,55 @@ fun AccountScreen(
                     .padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp),
-                autoCentering = null,
+                contentPadding = if (isSquare) {
+                    PaddingValues(top = 20.dp, bottom = 20.dp)
+                } else {
+                    // Round bezel: keep the first/last item clear of the curved edges.
+                    PaddingValues(top = ROUND_TOP_PADDING, bottom = ROUND_BOTTOM_PADDING)
+                },
             ) {
                 item {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            val avatarSize = 88.dp
-                            Box(
-                                modifier = Modifier
-                                    .size(avatarSize)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val bmp = avatarBitmap
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = "头像",
-                                        modifier = Modifier.matchParentSize(),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Rounded.Person,
-                                        contentDescription = "头像",
-                                        modifier = Modifier.size(48.dp),
-                                    )
-                                }
+                        val avatarSize = 88.dp
+                        Box(
+                            modifier = Modifier
+                                .size(avatarSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .clickable { avatarMenuVisible = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val bmp = localAvatarBitmap ?: avatarBitmap
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = "头像",
+                                    modifier = Modifier.matchParentSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Rounded.Person,
+                                    contentDescription = "头像",
+                                    modifier = Modifier.size(48.dp),
+                                )
+                            }
 
-                                if (avatarOverlayMounted) {
+                            if (avatarOverlayMounted && localAvatarBitmap == null) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .alpha(avatarLoadingAlpha)
+                                        .nevaShimmer(shape = CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .matchParentSize()
-                                            .alpha(avatarLoadingAlpha)
-                                            .nevaShimmer(shape = CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .clip(CircleShape)
-                                                .background(PlaceholderDefaults.color),
-                                        )
-                                    }
+                                            .clip(CircleShape)
+                                            .background(PlaceholderDefaults.color),
+                                    )
                                 }
-                            }
-                            FilledIconButton(
-                                onClick = { avatarUrlVisible = true },
-                                modifier = Modifier.size(36.dp),
-                                shapes = IconButtonDefaults.animatedShapes(),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.PhotoCamera,
-                                    contentDescription = "更换头像",
-                                    modifier = Modifier.size(18.dp),
-                                )
                             }
                         }
                         Text(
@@ -322,10 +297,17 @@ fun AccountScreen(
                 item {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Card(
-                            onClick = { /* 纯展示，无需点击 */ },
+                            onClick = { /* Display only, no click action */ },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            StatsRows(data = userData)
+                            UserStats(
+                                hierarchy = userData?.hierarchy,
+                                exp = userData?.exp,
+                                postcount = userData?.postcount,
+                                followerscount = userData?.followerscount,
+                                fanscount = userData?.fanscount,
+                                likecount = userData?.likecount,
+                            )
                         }
 
                         if (statsOverlayMounted) {
@@ -346,13 +328,11 @@ fun AccountScreen(
                 }
 
                 item {
-                    Button(
+                    PressableButton(
                         onClick = { requestSignIn() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(CardDefaults.Height),
-                        shape = RoundedCornerShape(signInCorner),
-                        interactionSource = signInInteraction,
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = "签到")
                         Spacer(Modifier.width(6.dp))
@@ -421,10 +401,8 @@ fun AccountScreen(
                 }
 
                 item {
-                    Button(
+                    PressableButton(
                         onClick = onLogout,
-                        shape = RoundedCornerShape(logoutCorner),
-                        interactionSource = logoutInteraction,
                     ) {
                         Icon(Icons.Rounded.Logout, contentDescription = "登出账号")
                         Spacer(Modifier.width(6.dp))
@@ -436,36 +414,68 @@ fun AccountScreen(
     }
 
     AlertDialog(
-        visible = avatarUrlVisible,
+        visible = avatarMenuVisible,
         properties = DialogProperties(decorFitsSystemWindows = false),
-        onDismissRequest = { avatarUrlVisible = false },
+        onDismissRequest = { avatarMenuVisible = false },
         title = {
             DialogScaledDensity {
                 OpaqueDialogWindow()
-                Text("更换头像")
+                Text("头像")
             }
         },
-        text = {
-            DialogScaledDensity {
-                InputCard(
-                    value = avatarUrlInput,
-                    onValueChange = { avatarUrlInput = it },
-                    placeholder = "输入图片 URL",
-                )
+        content = {
+            item {
+                DialogScaledDensity {
+                    PressableButton(
+                        onClick = {
+                            avatarMenuVisible = false
+                            if (avatarUrl.isNullOrBlank()) showResult("暂无头像") else viewAvatar = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Visibility, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("查看头像")
+                    }
+                }
             }
-        },
-        confirmButton = {
-            DialogScaledDensity {
-                Button(
-                    onClick = { changeAvatar(avatarUrlInput) },
-                    enabled = avatarUrlInput.isNotBlank(),
-                    shape = RoundedCornerShape(uploadCorner),
-                    interactionSource = uploadInteraction,
-                ) {
-                    Icon(Icons.Rounded.PhotoCamera, contentDescription = "上传")
+            item {
+                DialogScaledDensity {
+                    PressableButton(
+                        onClick = {
+                            avatarMenuVisible = false
+                            showAvatarPicker = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("选择新头像")
+                    }
                 }
             }
         },
+    )
+
+    AlbumPickerDialog(
+        visible = showAvatarPicker,
+        maxCount = 1,
+        onConfirm = { confirmAvatarSelection(it) },
+        onPreview = { avatarPreviewId = it },
+        onDismiss = { showAvatarPicker = false },
+    )
+
+    ImageViewerDialog(
+        visible = viewAvatar,
+        imageUrl = avatarUrl,
+        onDismiss = { viewAvatar = false },
+    )
+
+    ImageViewerDialog(
+        visible = avatarPreviewId != null,
+        imageUrl = null,
+        localImageId = avatarPreviewId,
+        onDismiss = { avatarPreviewId = null },
     )
 
     AlertDialog(
@@ -481,73 +491,12 @@ fun AccountScreen(
         text = { DialogScaledDensity { Text(resultMessage, textAlign = TextAlign.Center) } },
         confirmButton = {
             DialogScaledDensity {
-                Button(
+                PressableButton(
                     onClick = { resultVisible = false },
-                    shape = RoundedCornerShape(confirmCorner),
-                    interactionSource = confirmInteraction,
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = "确定")
                 }
             }
         },
     )
-}
-
-@Composable
-private fun RowScope.StatCell(label: String, value: String) {
-    Column(
-        modifier = Modifier.weight(1f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun StatsRows(data: UserData?) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            StatCell(label = "等级", value = data?.hierarchy?.ifEmpty { "-" } ?: "-")
-            StatDivider()
-            StatCell(label = "经验", value = formatCount(data?.exp?.toLong()))
-            StatDivider()
-            StatCell(label = "帖子", value = formatCount(data?.postcount?.toLongOrNull()))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            StatCell(label = "关注", value = formatCount(data?.followerscount?.toLongOrNull()))
-            StatDivider()
-            StatCell(label = "粉丝", value = formatCount(data?.fanscount?.toLongOrNull()))
-            StatDivider()
-            StatCell(label = "获赞", value = formatCount(data?.likecount?.toLongOrNull()))
-        }
-    }
-}
-
-@Composable
-private fun StatDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(32.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    )
-}
-
-private fun formatCount(value: Long?): String {
-    val n = value ?: return "-"
-    return when {
-        n >= 1_000_000 -> "${n / 1_000_000}M"
-        n >= 10_000 -> "${n / 1_000}k"
-        else -> n.toString()
-    }
 }

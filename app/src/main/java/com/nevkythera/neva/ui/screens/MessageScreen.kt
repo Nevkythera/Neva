@@ -14,6 +14,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
@@ -54,11 +57,10 @@ import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonGroup
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.CardDefaults
 import com.nevkythera.neva.ui.components.SquareEdgeButton
-import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
@@ -76,6 +78,7 @@ import com.nevkythera.neva.ui.components.DialogScaledDensity
 import com.nevkythera.neva.ui.components.NetworkAvatar
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 private const val PAGE_SIZE = 5
 
@@ -154,6 +157,8 @@ fun MessageScreen(
     onPublishClick: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val searchInteractionSource = remember { MutableInteractionSource() }
+    val publishInteractionSource = remember { MutableInteractionSource() }
     var slots by remember { mutableStateOf<List<MessageSlot>>(emptyList()) }
     var nextPage by remember { mutableIntStateOf(1) }
     var totalPages by remember { mutableIntStateOf(1) }
@@ -363,16 +368,34 @@ fun MessageScreen(
 
                     if (source == FeedSource.Community) {
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                FilledIconButton(onClick = onSearchClick) {
-                                    Icon(Icons.Rounded.Search, contentDescription = "搜索帖子")
+                            ButtonGroup {
+                                PressableButton(
+                                    onClick = onSearchClick,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .animateWidth(searchInteractionSource),
+                                    interactionSource = searchInteractionSource,
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Search, contentDescription = "搜索帖子")
+                                    }
                                 }
-                                FilledIconButton(onClick = onPublishClick) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "发布帖子")
+                                PressableButton(
+                                    onClick = onPublishClick,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .animateWidth(publishInteractionSource),
+                                    interactionSource = publishInteractionSource,
+                                ) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "发布帖子")
+                                    }
                                 }
                             }
                         }
@@ -384,7 +407,7 @@ fun MessageScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.size(4.dp))
-                                    Button(onClick = { loadPage(1) }) { Text("重试") }
+                                    PressableButton(onClick = { loadPage(1) }) { Text("重试") }
                                 }
                             }
                         }
@@ -434,7 +457,7 @@ fun MessageScreen(
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                         Spacer(Modifier.size(4.dp))
-                                        Button(onClick = { failedPage?.let { loadPage(it) } ?: loadPage(nextPage) }) { Text("重试") }
+                                        PressableButton(onClick = { failedPage?.let { loadPage(it) } ?: loadPage(nextPage) }) { Text("重试") }
                                     }
                                 }
                             } else if (!hasMore && inFlightPages.isEmpty() && !firstLoading) {
@@ -640,7 +663,10 @@ private fun UserAvatarCard(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .width(80.dp)
-            .clickable(onClick = onClick),
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
     ) {
         NetworkAvatar(
             url = message.avatarUrl,
@@ -651,6 +677,7 @@ private fun UserAvatarCard(
         Text(
             text = message.title,
             style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             modifier = Modifier
                 .fillMaxWidth()

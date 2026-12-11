@@ -30,12 +30,26 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import com.nevkythera.neva.api.XiaoQuApi
 
+private sealed interface ImageLoadState {
+    data object Loading : ImageLoadState
+    data class Ready(val bitmap: ImageBitmap) : ImageLoadState
+    data object Failed : ImageLoadState
+}
+
 @Composable
 fun rememberNetworkBitmap(url: String?): ImageBitmap? =
-    produceState<ImageBitmap?>(initialValue = null, url) {
-        if (url.isNullOrBlank()) return@produceState
+    rememberImageLoadState(url).let { it as? ImageLoadState.Ready }?.bitmap
+
+@Composable
+private fun rememberImageLoadState(url: String?): ImageLoadState =
+    produceState<ImageLoadState>(initialValue = ImageLoadState.Loading, url) {
+        if (url.isNullOrBlank()) {
+            value = ImageLoadState.Failed
+            return@produceState
+        }
         val bytes = XiaoQuApi.downloadImage(url).getOrNull()
-        value = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        val bitmap = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        value = if (bitmap != null) ImageLoadState.Ready(bitmap) else ImageLoadState.Failed
     }.value
 
 @Composable
@@ -44,8 +58,8 @@ fun NetworkAvatar(
     modifier: Modifier = Modifier,
     contentDescription: String? = "头像",
 ) {
-    val bitmap = rememberNetworkBitmap(url)
-    val isLoading = !url.isNullOrBlank() && bitmap == null
+    val state = rememberImageLoadState(url)
+    val bitmap = (state as? ImageLoadState.Ready)?.bitmap
     val imageAlpha = remember { Animatable(0f) }
     LaunchedEffect(bitmap) {
         if (bitmap != null) imageAlpha.animateTo(1f, animationSpec = tween(200))
@@ -54,7 +68,7 @@ fun NetworkAvatar(
     val base = modifier
         .clip(CircleShape)
         .background(MaterialTheme.colorScheme.surfaceContainer)
-    val shell = if (isLoading) base.nevaShimmer(shape = CircleShape) else base
+    val shell = if (state is ImageLoadState.Loading) base.nevaShimmer(shape = CircleShape) else base
     Box(modifier = shell, contentAlignment = Alignment.Center) {
         if (bitmap != null) {
             Image(
@@ -63,7 +77,7 @@ fun NetworkAvatar(
                 modifier = Modifier.fillMaxSize().alpha(imageAlpha.value),
                 contentScale = ContentScale.Crop,
             )
-        } else if (!isLoading) {
+        } else if (state is ImageLoadState.Failed) {
             Icon(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = contentDescription,

@@ -14,6 +14,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
@@ -39,6 +40,14 @@ object XiaoQuApi {
     private const val CODE_TOKEN_EXPIRED = 401
 
     private val httpClient = createHttpClient()
+
+    // Reuse downloaded avatar bytes across cards; bounded LRU avoids unbounded memory growth.
+    private val imageBytesCache = object : LinkedHashMap<String, ByteArray>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 96
+    }
+    // Short-lived failure memo stops repeated requests to dead image hosts while scrolling.
+    private val imageFailureCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private const val IMAGE_FAILURE_TTL_MS = 60_000L
 
     private suspend inline fun <reified T> safeApiCall(block: suspend () -> HttpResponse): Result<T> {
         repeat(MAX_RETRIES) { attempt ->
@@ -115,6 +124,7 @@ object XiaoQuApi {
         suspend fun deleteComment(appid: Int = 1, token: String, commentId: Long): Result<BaseResponse>
         suspend fun getUserBilling(appid: Int = 1, token: String, limit: Int, page: Int): Result<BillingResponse>
         suspend fun payForApp(appid: Int = 1, token: String, appsId: Long, appsVersionId: Long, money: Int, type: Int = 0): Result<BaseResponse>
+        suspend fun addDownloadCount(appid: Int = 1, appsId: Long): Result<BaseResponse>
         suspend fun rewardPost(appid: Int = 1, token: String, postId: Long, money: Int, payment: Int = 0): Result<BaseResponse>
         suspend fun postAppComment(appid: Int = 1, token: String, content: String, appsId: Long, appsVersionId: Long, parentId: Long? = null, imageUrl: String? = null): Result<BaseResponse>
         suspend fun deleteAppComment(appid: Int = 1, token: String, commentId: Long): Result<BaseResponse>
@@ -347,6 +357,12 @@ object XiaoQuApi {
                 append("type", type.toString())
             })
 
+        override suspend fun addDownloadCount(appid: Int, appsId: Long): Result<BaseResponse> =
+            request("${API_PREFIX}add_download_count", parameters = Parameters.build {
+                append("appid", appid.toString())
+                append("apps_id", appsId.toString())
+            })
+
         override suspend fun rewardPost(appid: Int, token: String, postId: Long, money: Int, payment: Int): Result<BaseResponse> =
             request("${API_PREFIX}reward_posts", parameters = Parameters.build {
                 append("appid", appid.toString())
@@ -523,7 +539,18 @@ object XiaoQuApi {
         Result.failure(e)
     }
 
-    suspend fun downloadImage(url: String): Result<ByteArray> = try {
+    // Fetch a single image URL with the same semantics as the official <img src> path:
+    // one request, no URL rewriting; failures propagate so callers fall back to a placeholder.
+    suspend fun downloadImage(url: String): Result<ByteArray> {
+        synchronized(imageBytesCache) { imageBytesCache[url] }?.let { return Result.success(it) }
+
+        val failedAt = imageFailureCache[url]
+        if (failedAt != null && System.currentTimeMillis() - failedAt < IMAGE_FAILURE_TTL_MS) {
+            return Result.failure(NevaNetworkException("Recent failure"))
+        }
+
+        if (url.isBlank()) return Result.failure(NevaNetworkException("Empty URL"))
+
         val imageHeaders: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {
             header(
                 HttpHeaders.UserAgent,
@@ -531,29 +558,49 @@ object XiaoQuApi {
             )
             header(HttpHeaders.Accept, "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
         }
-        val response: HttpResponse = httpClient.get(url, imageHeaders)
-        if (response.status.isSuccess()) {
-            Result.success(response.body())
-        } else {
-            val sanitized = sanitizeGluedImageUrl(url)
-            if (sanitized == null || sanitized == url) {
+
+        return try {
+            val response: HttpResponse = httpClient.get(url, imageHeaders)
+            if (!response.status.isSuccess()) {
+                imageFailureCache[url] = System.currentTimeMillis()
                 Result.failure(NevaNetworkException("HTTP ${response.status}"))
             } else {
-                val retry: HttpResponse = httpClient.get(sanitized, imageHeaders)
-                if (!retry.status.isSuccess()) throw NevaNetworkException("HTTP ${retry.status}")
-                Result.success(retry.body())
+                val bytes: ByteArray = response.body()
+                if (!isImageBytes(bytes)) {
+                    imageFailureCache[url] = System.currentTimeMillis()
+                    Result.failure(NevaNetworkException("Not an image"))
+                } else {
+                    synchronized(imageBytesCache) { imageBytesCache[url] = bytes }
+                    imageFailureCache.remove(url)
+                    Result.success(bytes)
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            imageFailureCache[url] = System.currentTimeMillis()
+            Result.failure(e)
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
+    }
+
+    private fun isImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 12) return false
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
+        val gif = byteArrayOf(0x47, 0x49, 0x46, 0x38)
+        val webp = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+        return bytes.copyOf(png.size).contentEquals(png) ||
+            bytes.copyOf(jpeg.size).contentEquals(jpeg) ||
+            bytes.copyOf(gif.size).contentEquals(gif) ||
+            (bytes.copyOf(webp.size).contentEquals(webp) &&
+                bytes.copyOfRange(8, 12).contentEquals(byteArrayOf(0x57, 0x45, 0x42, 0x50)))
     }
 
     suspend fun downloadApp(
         url: String,
         dest: java.io.File,
         onProgress: (Int) -> Unit = {},
+        knownSize: Long = -1L,
     ): Result<java.io.File> = try {
         val response = httpClient.prepareGet(url) {
             header(HttpHeaders.UserAgent, "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
@@ -561,7 +608,8 @@ object XiaoQuApi {
         if (!response.status.isSuccess()) {
             Result.failure(NevaNetworkException("HTTP ${response.status}"))
         } else {
-            val total = response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: -1L
+            val headerLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: -1L
+            val total = if (headerLength > 0) headerLength else knownSize
             val channel = response.bodyAsChannel()
             java.io.BufferedOutputStream(dest.outputStream()).use { out ->
                 val buffer = ByteArray(64 * 1024)
@@ -572,10 +620,15 @@ object XiaoQuApi {
                     if (read <= 0) break
                     out.write(buffer, 0, read)
                     downloaded += read
-                    if (total > 0) {
-                        val pct = (downloaded * 100 / total).toInt().coerceIn(0, 100)
-                        if (pct != lastPct) { onProgress(pct); lastPct = pct }
+                    val pct = if (total > 0) {
+                        (downloaded * 100 / total).toInt().coerceIn(0, 100)
+                    } else {
+                        // No size available: asymptotic estimate keeps climbing toward 99%,
+                        // giving visible motion without claiming completion early.
+                        (99.0 * (1.0 - kotlin.math.exp(-downloaded / (8L * 1024 * 1024).toDouble())))
+                            .toInt().coerceIn(0, 99)
                     }
+                    if (pct != lastPct) { onProgress(pct); lastPct = pct }
                 }
                 out.flush()
             }
@@ -593,9 +646,24 @@ object XiaoQuApi {
         Result.failure(e)
     }
 
-    private fun sanitizeGluedImageUrl(url: String): String? =
-        Regex("^(.*?\\.(?:png|jpe?g|webp|gif))uploads/.*$", RegexOption.IGNORE_CASE)
-            .matchEntire(url)?.groupValues?.get(1)
+    suspend fun resolveLanzouLink(shareUrl: String, pwd: String?): Result<LanzouResolveResponse> = try {
+        val response = httpClient.get(ApiConfig.LANZOU_RESOLVE_URL) {
+            url {
+                parameters.append("url", shareUrl)
+                if (!pwd.isNullOrBlank()) parameters.append("pwd", pwd)
+            }
+            header(HttpHeaders.UserAgent, "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+        }
+        if (!response.status.isSuccess()) {
+            Result.failure(NevaNetworkException("HTTP ${response.status}"))
+        } else {
+            Result.success(ApiConfig.json.decodeFromString<LanzouResolveResponse>(response.bodyAsText()))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
     object JsonConverter {
         fun toJson(appDetail: AppDetail): String = ApiConfig.json.encodeToString(appDetail)

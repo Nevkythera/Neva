@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -49,6 +48,7 @@ import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
 import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 @Composable
 fun PostSearchScreen(
@@ -212,7 +212,7 @@ fun PostSearchScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.height(4.dp))
-                                    Button(onClick = { loadPage(1, submittedQuery) }) { Text("重试") }
+                                    PressableButton(onClick = { loadPage(1, submittedQuery) }) { Text("重试") }
                                 }
                             }
                         }

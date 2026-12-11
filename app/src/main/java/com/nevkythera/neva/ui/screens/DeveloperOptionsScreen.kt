@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import com.nevkythera.neva.ui.components.LocalSquareShape
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
@@ -45,11 +46,16 @@ import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
 import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 
+private val ROUND_TOP_PADDING = 36.dp
+private val ROUND_BOTTOM_PADDING = 52.dp
+
 @Composable
 fun DeveloperOptionsScreen(
     listState: ScalingLazyListState,
     onAlbumPickerClick: () -> Unit,
 ) {
+    val isSquare = LocalSquareShape.current
+
     var showRingTest by remember { mutableStateOf(false) }
 
     AppScaffold(timeText = { ShapeAwareTimeText() }) {
@@ -63,8 +69,12 @@ fun DeveloperOptionsScreen(
                     .fillMaxSize()
                     .padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp),
-                autoCentering = null,
+                contentPadding = if (isSquare) {
+                    PaddingValues(top = 20.dp, bottom = 20.dp)
+                } else {
+                    // Round bezel: keep the first/last item clear of the curved edges.
+                    PaddingValues(top = ROUND_TOP_PADDING, bottom = ROUND_BOTTOM_PADDING)
+                },
             ) {
                 item {
                     ListHeader {

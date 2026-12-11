@@ -8,9 +8,11 @@ package com.nevkythera.neva.ui.components
 
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +41,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.material3.MaterialTheme
 import com.nevkythera.neva.api.XiaoQuApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 @Composable
 fun ImageViewerDialog(
@@ -69,7 +76,10 @@ private fun ImageViewerContent(url: String?, localImageId: Long?) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
+    var zoomJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(url, localImageId) {
+        zoomJob?.cancel()
         scale = 1f
         offsetX = 0f
         offsetY = 0f
@@ -95,12 +105,52 @@ private fun ImageViewerContent(url: String?, localImageId: Long?) {
                     }
                     .pointerInput(url, localImageId) {
                         detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
-                            val limitX = size.width * (scale - 1f) / 2f
-                            val limitY = size.height * (scale - 1f) / 2f
-                            offsetX = (offsetX + pan.x).coerceIn(-limitX, limitX)
-                            offsetY = (offsetY + pan.y).coerceIn(-limitY, limitY)
+                            zoomJob?.cancel()
+                            val newScale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+                            scale = newScale
+                            // Zoomed-in images pan slower: higher drag damping as scale grows.
+                            val damping = (1f / newScale).coerceAtLeast(MIN_PAN_DAMPING)
+                            val limitX = size.width * (newScale - 1f) / 2f
+                            val limitY = size.height * (newScale - 1f) / 2f
+                            offsetX = (offsetX + pan.x * damping).coerceIn(-limitX, limitX)
+                            offsetY = (offsetY + pan.y * damping).coerceIn(-limitY, limitY)
                         }
+                    }
+                    .pointerInput(url, localImageId) {
+                        detectTapGestures(onDoubleTap = { tap ->
+                            zoomJob?.cancel()
+                            val fromScale = scale
+                            val zoomingIn = fromScale < MIN_SCALE + DOUBLE_TAP_EPS
+                            val targetScale = if (zoomingIn) DOUBLE_TAP_SCALE else MIN_SCALE
+                            val targetOffset = if (targetScale == MIN_SCALE) {
+                                0f to 0f
+                            } else {
+                                val focusX = tap.x - size.width / 2f
+                                val focusY = tap.y - size.height / 2f
+                                val ratio = targetScale / fromScale
+                                val rawX = offsetX - focusX * (ratio - 1f)
+                                val rawY = offsetY - focusY * (ratio - 1f)
+                                val limitX = size.width * (targetScale - 1f) / 2f
+                                val limitY = size.height * (targetScale - 1f) / 2f
+                                rawX.coerceIn(-limitX, limitX) to rawY.coerceIn(-limitY, limitY)
+                            }
+                            val s0 = scale
+                            val x0 = offsetX
+                            val y0 = offsetY
+                            zoomJob = scope.launch {
+                                coroutineScope {
+                                    launch {
+                                        animate(s0, targetScale, 0f, tween(ZOOM_ANIM_MS)) { v, _ -> scale = v }
+                                    }
+                                    launch {
+                                        animate(x0, targetOffset.first, 0f, tween(ZOOM_ANIM_MS)) { v, _ -> offsetX = v }
+                                    }
+                                    launch {
+                                        animate(y0, targetOffset.second, 0f, tween(ZOOM_ANIM_MS)) { v, _ -> offsetY = v }
+                                    }
+                                }
+                            }
+                        })
                     }
                     .alpha(imageAlpha.value),
                 contentScale = ContentScale.Fit,
@@ -126,6 +176,10 @@ private fun ImageViewerContent(url: String?, localImageId: Long?) {
 
 private const val MIN_SCALE = 1f
 private const val MAX_SCALE = 8f
+private const val DOUBLE_TAP_SCALE = 2.5f
+private const val DOUBLE_TAP_EPS = 0.05f
+private const val MIN_PAN_DAMPING = 0.35f
+private const val ZOOM_ANIM_MS = 220
 
 @Composable
 private fun rememberViewerBitmap(url: String?, localImageId: Long?): ImageBitmap? {

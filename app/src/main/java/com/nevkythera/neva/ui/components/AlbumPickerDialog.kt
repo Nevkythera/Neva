@@ -55,6 +55,7 @@ import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import com.nevkythera.neva.ui.components.PressableButton
 
 @Composable
 fun AlbumPickerDialog(
@@ -137,7 +138,7 @@ fun AlbumPickerDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                androidx.wear.compose.material3.Button(onClick = {
+                                PressableButton(onClick = {
                                     (findActivity(context) as? ComponentActivity)?.requestPermissions(
                                         arrayOf(permission), 1002,
                                     )

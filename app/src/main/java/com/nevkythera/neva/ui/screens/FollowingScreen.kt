@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
 import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 import com.nevkythera.neva.ui.components.nevaShimmer
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 private const val FOLLOW_LIMIT = 30
 private const val POST_PAGE_SIZE = 5
@@ -116,7 +116,7 @@ fun FollowingScreen(
                             id = it.postid, title = it.title, content = it.content,
                             time = it.create_time, type = 6,
                             avatarUrl = it.usertx, authorName = it.nickname.ifBlank { it.username },
-                            viewCount = it.view,
+                            viewCount = it.view, likeCount = it.thumbs, commentCount = it.comment,
                         )
                     }
                 var dataIndex = 0
@@ -216,7 +216,7 @@ fun FollowingScreen(
                         ) {
                             Text("还没登录呢TvT", style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.size(8.dp))
-                            Button(onClick = onLoginClick) { Text("→") }
+                            PressableButton(onClick = onLoginClick) { Text("→") }
                         }
                     }
                 } else {
@@ -275,8 +275,8 @@ fun FollowingScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("加载失败，请检查网络", color = MaterialTheme.colorScheme.error)
                                 Spacer(Modifier.size(4.dp))
-                                Button(onClick = {
-                                    val page = failedPage ?: return@Button
+                                PressableButton(onClick = {
+                                    val page = failedPage ?: return@PressableButton
                                     failedPage = null
                                     loadPage(page)
                                 }) { Text("重试") }
@@ -309,28 +309,22 @@ private fun FollowUserPlaceholderRow() {
                 modifier = Modifier
                     .width(USER_PLACEHOLDER_WIDTH)
                     .height(USER_PLACEHOLDER_HEIGHT)
-                    .clip(CardDefaults.shape)
-                    .background(PlaceholderDefaults.color),
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 Spacer(Modifier.size(10.dp))
                 Box(
                     modifier = Modifier
                         .size(USER_PLACEHOLDER_AVATAR)
                         .nevaShimmer(shape = CircleShape),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surfaceContainer),
-                    )
-                }
+                )
                 Spacer(Modifier.size(6.dp))
                 Box(
                     modifier = Modifier
                         .width(48.dp)
                         .height(10.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                        .nevaShimmer(shape = RoundedCornerShape(4.dp)),
                 )
             }
         }

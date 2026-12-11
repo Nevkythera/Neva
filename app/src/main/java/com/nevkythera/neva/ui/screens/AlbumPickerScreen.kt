@@ -60,7 +60,6 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Icon
@@ -75,6 +74,7 @@ import com.nevkythera.neva.ui.components.ShapeAwareTimeText
 import com.nevkythera.neva.ui.components.SquareEdgeButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.nevkythera.neva.ui.components.PressableButton
 
 private data class AlbumImage(val id: Long, val dateAdded: Long)
 
@@ -200,8 +200,8 @@ fun AlbumPickerScreen(
                         }
                     }
                     item {
-                        Button(
-                            onClick = { /* 测试入口：选择结果仅以顶部计数反馈 */ },
+                        PressableButton(
+                            onClick = { /* Test entry: selection is reflected by the top counter */ },
                             enabled = selectedIds.isNotEmpty(),
                         ) {
                             Text("已选 ${selectedIds.size} 张")

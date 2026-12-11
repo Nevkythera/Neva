@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.wear.compose.foundation.LocalReduceMotion
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScrollIndicator
@@ -44,6 +43,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeText
 import androidx.wear.compose.material3.TimeTextDefaults
 import kotlin.math.absoluteValue
+import com.nevkythera.neva.ui.components.PressableButton
 
 val LocalSquareShape = compositionLocalOf { false }
 
@@ -244,7 +244,7 @@ fun SquareEdgeButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalSquareShape.current) {
-        Button(onClick = onClick, content = content)
+        PressableButton(onClick = onClick, content = content)
     } else {
         EdgeButton(onClick = onClick, content = content)
     }

@@ -16,6 +16,7 @@ sealed interface Route {
     data object BrowseHistory : Route
     data object LikedPosts : Route
     data class PostDetail(val postId: Long) : Route
+    data class UserDetail(val userId: Long) : Route
     data object Settings : Route
     data object DisplaySettings : Route
     data object AppColor : Route
@@ -28,6 +29,7 @@ sealed interface Route {
     data object AppPlaza : Route
     data class AppSearch(val query: String) : Route
     data class AppDetail(val appsId: Long, val appsVersionId: Long) : Route
+    data object DownloadProgress : Route
 }
 
 object NevaRoutes {
@@ -48,6 +50,9 @@ object NevaRoutes {
     const val POST_DETAIL = "post_detail/{postId}"
     const val ARG_POST_ID = "postId"
 
+    const val USER_DETAIL = "user_detail/{userId}"
+    const val ARG_USER_ID = "userId"
+
     const val SEARCH_RESULT = "search_result/{query}"
     const val ARG_QUERY = "query"
 
@@ -60,6 +65,8 @@ object NevaRoutes {
     const val ARG_APPS_ID = "appsId"
     const val ARG_VERSION_ID = "appsVersionId"
 
+    const val DOWNLOAD_PROGRESS = "download_progress"
+
     fun navRoute(route: Route): String = when (route) {
         Route.Home -> HOME
         Route.About -> ABOUT
@@ -69,6 +76,7 @@ object NevaRoutes {
         Route.BrowseHistory -> BROWSE_HISTORY
         Route.LikedPosts -> LIKED_POSTS
         is Route.PostDetail -> "post_detail/${route.postId}"
+        is Route.UserDetail -> "user_detail/${route.userId}"
         Route.Settings -> SETTINGS
         Route.DisplaySettings -> DISPLAY_SETTINGS
         Route.AppColor -> APP_COLOR
@@ -81,6 +89,7 @@ object NevaRoutes {
         Route.AppPlaza -> APP_PLAZA
         is Route.AppSearch -> "app_search/${encodeQuery(route.query)}"
         is Route.AppDetail -> "app_detail/${route.appsId}/${route.appsVersionId}"
+        Route.DownloadProgress -> DOWNLOAD_PROGRESS
     }
 
     fun fromEntry(entry: NavBackStackEntry): Route? = when (entry.destination.route) {
@@ -92,6 +101,7 @@ object NevaRoutes {
         BROWSE_HISTORY -> Route.BrowseHistory
         LIKED_POSTS -> Route.LikedPosts
         POST_DETAIL -> entry.arguments?.getLong(ARG_POST_ID)?.let { Route.PostDetail(it) }
+        USER_DETAIL -> entry.arguments?.getLong(ARG_USER_ID)?.let { Route.UserDetail(it) }
         SETTINGS -> Route.Settings
         DISPLAY_SETTINGS -> Route.DisplaySettings
         APP_COLOR -> Route.AppColor
@@ -108,6 +118,7 @@ object NevaRoutes {
             val vid = entry.arguments?.getLong(ARG_VERSION_ID)
             if (id != null && vid != null) Route.AppDetail(id, vid) else null
         }
+        DOWNLOAD_PROGRESS -> Route.DownloadProgress
         else -> null
     }
 

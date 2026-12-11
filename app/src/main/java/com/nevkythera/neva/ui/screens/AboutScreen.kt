@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,13 +56,13 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.CircularProgressIndicator
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.nevkythera.neva.ui.components.DialogScaledDensity
+import com.nevkythera.neva.ui.components.LocalSquareShape
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
@@ -77,8 +78,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.nevkythera.neva.ui.components.PressableButton
 
 private const val REPOSITORY_URL = "https://github.com/${AppUpdater.REPOSITORY}"
+
+private val ROUND_TOP_PADDING = 36.dp
+private val ROUND_BOTTOM_PADDING = 52.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -88,6 +93,12 @@ fun AboutScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isSquare = LocalSquareShape.current
+
+    // scrollToInitialItem centers index 1 by default; bring the first item to center on entry.
+    LaunchedEffect(Unit) {
+        listState.scrollToItem(0)
+    }
 
     var updateVisible by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -205,8 +216,12 @@ fun AboutScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp),
-                autoCentering = null,
+                contentPadding = if (isSquare) {
+                    PaddingValues(top = 20.dp, bottom = 20.dp)
+                } else {
+                    // Round bezel: keep the first/last item clear of the curved edges.
+                    PaddingValues(top = ROUND_TOP_PADDING, bottom = ROUND_BOTTOM_PADDING)
+                },
             ) {
                 item {
                     Column(
@@ -238,6 +253,17 @@ fun AboutScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                }
+
+                item {
+                    PressableButton(
+                        onClick = { updateVisible = true; checkUpdate() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("检查更新", maxLines = 1)
                     }
                 }
 
@@ -296,17 +322,6 @@ fun AboutScreen(
                     ) {
                         Text("Nevkythera", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Neva 由 Nevkythera 开发维护，是「小趣空间」的非官方第三方客户端。", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                item {
-                    Button(
-                        onClick = { updateVisible = true; checkUpdate() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("检查更新", maxLines = 1)
                     }
                 }
             }

@@ -4,11 +4,7 @@
 
 package com.nevkythera.neva.ui.screens
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
@@ -37,7 +32,6 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ButtonGroup
 import androidx.wear.compose.material3.Card
@@ -48,6 +42,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import com.nevkythera.neva.ui.components.ShapeAwareScrollIndicator
 import com.nevkythera.neva.ui.components.ShapeAwareTimeText
+import com.nevkythera.neva.ui.components.PressableButton
 
 @Composable
 fun HomeScreen(
@@ -66,24 +61,6 @@ fun HomeScreen(
     }
     val accountInteractionSource = remember { MutableInteractionSource() }
     val postInteractionSource = remember { MutableInteractionSource() }
-    val accountPressed by accountInteractionSource.collectIsPressedAsState()
-    val postPressed by postInteractionSource.collectIsPressedAsState()
-    val accountCorner by animateDpAsState(
-        targetValue = if (accountPressed) 8.dp else 28.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "accountCorner",
-    )
-    val postCorner by animateDpAsState(
-        targetValue = if (postPressed) 8.dp else 28.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "postCorner",
-    )
 
     AppScaffold(timeText = { ShapeAwareTimeText() }) {
         ScreenScaffold(
@@ -99,12 +76,11 @@ fun HomeScreen(
             ) {
                 item {
                     ButtonGroup {
-                        Button(
-                            onClick = { /* 发帖功能待接入 */ },
+                        PressableButton(
+                            onClick = { /* Posting is handled elsewhere */ },
                             modifier = Modifier
                                 .weight(1f)
                                 .animateWidth(postInteractionSource),
-                            shape = RoundedCornerShape(postCorner),
                             interactionSource = postInteractionSource,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondary,
@@ -119,12 +95,11 @@ fun HomeScreen(
                                 Icon(Icons.Rounded.Add, contentDescription = "发帖")
                             }
                         }
-                        Button(
+                        PressableButton(
                             onClick = onAccountClick,
                             modifier = Modifier
                                 .weight(1f)
                                 .animateWidth(accountInteractionSource),
-                            shape = RoundedCornerShape(accountCorner),
                             interactionSource = accountInteractionSource,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,

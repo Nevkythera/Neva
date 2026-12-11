@@ -37,7 +37,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
@@ -53,6 +52,7 @@ import com.nevkythera.neva.ui.components.DialogScaledDensity
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import com.nevkythera.neva.ui.components.SquareEdgeButton
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
 
 @Composable
 fun AppPlazaScreen(
@@ -178,7 +178,7 @@ fun AppPlazaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Button(
+                            PressableButton(
                                 onClick = { showCategoryDialog = true },
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -196,7 +196,7 @@ fun AppPlazaScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(error ?: "", color = MaterialTheme.colorScheme.error)
                                     Spacer(Modifier.height(4.dp))
-                                    Button(onClick = { loadPage(1, currentCategory) }) { Text("重试") }
+                                    PressableButton(onClick = { loadPage(1, currentCategory) }) { Text("重试") }
                                 }
                             }
                         }
@@ -253,7 +253,7 @@ fun AppPlazaScreen(
                     CATEGORIES.forEach { (id, name) ->
                         item {
                             DialogScaledDensity {
-                                Button(
+                                PressableButton(
                                     onClick = {
                                         selectCategory(id)
                                         showCategoryDialog = false

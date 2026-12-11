@@ -33,10 +33,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import com.nevkythera.neva.ui.components.LocalSquareShape
 import com.nevkythera.neva.ui.components.ShapeAwareScalingLazyColumn
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.IconButton
@@ -54,6 +54,10 @@ import com.nevkythera.neva.ui.components.InputCard
 import com.nevkythera.neva.ui.components.MorphingRingIndicator
 import com.nevkythera.neva.ui.components.OpaqueDialogWindow
 import kotlinx.coroutines.launch
+import com.nevkythera.neva.ui.components.PressableButton
+
+private val ROUND_TOP_PADDING = 36.dp
+private val ROUND_BOTTOM_PADDING = 52.dp
 
 @Composable
 fun LoginScreen(
@@ -62,6 +66,7 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val isSquare = LocalSquareShape.current
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -123,8 +128,12 @@ fun LoginScreen(
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp),
-                    autoCentering = null,
+                    contentPadding = if (isSquare) {
+                        PaddingValues(top = 20.dp, bottom = 20.dp)
+                    } else {
+                        // Round bezel: keep the first/last item clear of the curved edges.
+                        PaddingValues(top = ROUND_TOP_PADDING, bottom = ROUND_BOTTOM_PADDING)
+                    },
                 ) {
                     item {
                         Text(
@@ -215,7 +224,7 @@ fun LoginScreen(
             text = { DialogScaledDensity { Text(errorMessage ?: "") } },
             confirmButton = {
                 DialogScaledDensity {
-                    Button(onClick = { dismissError() }) {
+                    PressableButton(onClick = { dismissError() }) {
                         Icon(Icons.Rounded.Check, contentDescription = "确定")
                     }
                 }
